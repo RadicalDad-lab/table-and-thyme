@@ -553,10 +553,65 @@ main{
     grid-template-columns:1fr 65px 75px 30px;
   }
 }
+
+/* LOGIN SCREEN PROTECTION */
+body:not(.logged-in) header,
+body:not(.logged-in) main,
+body:not(.logged-in) .modal-backdrop,
+body:not(.logged-in) .toast {
+  display: none !important;
+}
+
+body.logged-in #authScreen {
+  display: none !important;
+}
+
 </style>
 </head>
 
 <body>
+
+<div id="authScreen" style="
+  min-height:100vh;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:20px;
+  background:#f7f6f0;
+">
+  <div style="
+    background:#fffefa;
+    border:1px solid #e7e5da;
+    border-radius:18px;
+    padding:30px;
+    width:100%;
+    max-width:420px;
+    box-shadow:0 12px 32px #292b2510;
+  ">
+    <h1 style="font-family:Georgia,serif">Table & Thyme</h1>
+    <p style="color:#77796e">Your personal dinner companion</p>
+
+    <div class="form-row">
+      <label for="authEmail">Email address</label>
+      <input class="field" id="authEmail" type="email" autocomplete="email">
+    </div>
+
+    <div class="form-row">
+      <label for="authPassword">Password</label>
+      <input class="field" id="authPassword" type="password" autocomplete="current-password">
+    </div>
+
+    <p id="authMessage" style="color:#a33;font-size:13px"></p>
+
+    <button class="btn primary" id="loginBtn" style="width:100%">
+      Sign in
+    </button>
+
+    <button class="btn" id="signupBtn" style="width:100%;margin-top:10px">
+      Create account
+    </button>
+  </div>
+</div>
 
 <header>
   <div class="brand">
@@ -570,6 +625,7 @@ main{
   <div class="header-actions">
     <button class="btn light" id="exportBtn">Export backup</button>
     <button class="btn light" id="importBtn">Import backup</button>
+    <button class="btn light" id="logoutBtn">Sign out</button>
     <input id="importFile" type="file" accept="application/json" hidden>
   </div>
 </header>
@@ -711,7 +767,100 @@ main{
 
 <div class="toast" id="toast"></div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
 <script>
+
+// SUPABASE CONNECTION
+
+const SUPABASE_URL = 'https://pganwirtadrutjkszckg.supabase.co';
+
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_uASwS0JtCqvgm9t1zr2gJw_4ixR32yj';
+
+const supabase = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_PUBLISHABLE_KEY
+);
+
+
+// AUTHENTICATION
+let currentUser = null;
+
+async function signIn() {
+  const email = document.getElementById('authEmail').value.trim();
+  const password = document.getElementById('authPassword').value;
+  const message = document.getElementById('authMessage');
+
+  message.textContent = '';
+
+  if (!email || !password) {
+    message.textContent = 'Enter your email and password.';
+    return;
+  }
+
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email,
+    password
+  });
+
+  if (error) {
+    message.textContent = error.message;
+    return;
+  }
+
+  await startApp(data.user);
+}
+
+async function signUp() {
+  const email = document.getElementById('authEmail').value.trim();
+  const password = document.getElementById('authPassword').value;
+  const message = document.getElementById('authMessage');
+
+  message.textContent = '';
+
+  if (!email || !password) {
+    message.textContent = 'Enter an email and password.';
+    return;
+  }
+
+  if (password.length < 6) {
+    message.textContent = 'Your password must be at least 6 characters.';
+    return;
+  }
+
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password
+  });
+
+  if (error) {
+    message.textContent = error.message;
+    return;
+  }
+
+  if (data.session) {
+    await startApp(data.user);
+  } else {
+    message.style.color = '#39734b';
+    message.textContent =
+      'Account created! Check your email for a confirmation link, then sign in.';
+  }
+}
+
+document.getElementById('loginBtn').addEventListener('click', signIn);
+document.getElementById('signupBtn').addEventListener('click', signUp);
+document.getElementById('logoutBtn').addEventListener('click', async () => {
+  const { error } = await supabase.auth.signOut();
+
+  if (error) {
+    toast('Could not sign out: ' + error.message);
+    return;
+  }
+
+  currentUser = null;
+  document.body.classList.remove('logged-in');
+});
+
 
 const $=s=>document.querySelector(s);
 
@@ -740,10 +889,40 @@ db.plan=db.plan.map(p=>({
 
 // SAVE DATABASE
 
-function save(){
-  localStorage.setItem('tableThyme',JSON.stringify(db));
+
+let cloudSaveQueue = Promise.resolve();
+
+function save() {
+  // Keep a local backup
+  localStorage.setItem('tableThyme', JSON.stringify(db));
+
+  // Refresh the screen
   renderAll();
+
+  // Save a snapshot to Supabase
+  if (!currentUser) return;
+
+  const userId = currentUser.id;
+  const snapshot = JSON.parse(JSON.stringify(db));
+
+  cloudSaveQueue = cloudSaveQueue
+    .then(async () => {
+      const { error } = await supabase
+        .from('table_thyme_data')
+        .upsert({
+          user_id: userId,
+          data: snapshot,
+          updated_at: new Date().toISOString()
+        });
+
+      if (error) throw error;
+    })
+    .catch(error => {
+      console.error('Cloud save failed:', error);
+      toast('Cloud save failed. Check your connection.');
+    });
 }
+
 
 // HTML ESCAPING
 
@@ -1113,6 +1292,53 @@ function renderAll(){
   }
 
 }
+
+
+async function startApp(user) {
+  const message = document.getElementById('authMessage');
+
+  message.textContent = 'Loading your dinner planner...';
+
+  try {
+    currentUser = user;
+
+    const { data: row, error } = await supabase
+      .from('table_thyme_data')
+      .select('data')
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    if (error) throw error;
+
+    if (row) {
+      db = Object.assign(
+        { meals: [], used: [], plan: [], checks: [] },
+        row.data
+      );
+
+      localStorage.setItem('tableThyme', JSON.stringify(db));
+    } else {
+      const { error: saveError } = await supabase
+        .from('table_thyme_data')
+        .upsert({
+          user_id: user.id,
+          data: db,
+          updated_at: new Date().toISOString()
+        });
+
+      if (saveError) throw saveError;
+    }
+
+    document.body.classList.add('logged-in');
+    renderAll();
+
+    toast('Welcome to Table & Thyme!');
+  } catch (error) {
+    currentUser = null;
+    message.textContent = 'Cloud connection error: ' + error.message;
+  }
+}
+
 
 // MODAL
 
@@ -1608,20 +1834,16 @@ function clearPlan(){
 
 // GROCERY CHECKBOXES
 
-function toggleCheck(id,on){
-
-  if(on&&!db.checks.includes(id)){
+function toggleCheck(id, on) {
+  if (on && !db.checks.includes(id)) {
     db.checks.push(id);
   }
 
-  if(!on){
-    db.checks=db.checks.filter(x=>x!==id);
+  if (!on) {
+    db.checks = db.checks.filter(x => x !== id);
   }
 
-  localStorage.setItem('tableThyme',JSON.stringify(db));
-
-  renderGroceries();
-
+  save();
 }
 
 // BUTTON EVENTS
@@ -1748,7 +1970,22 @@ $('#importFile').onchange=async e=>{
 
 // INITIALIZE
 
-renderAll();
+
+async function checkLogin() {
+  const { data, error } = await supabase.auth.getSession();
+
+  if (error) {
+    document.getElementById('authMessage').textContent = error.message;
+    return;
+  }
+
+  if (data.session) {
+    await startApp(data.session.user);
+  }
+}
+
+checkLogin();
+
 
 </script>
 
