@@ -810,6 +810,7 @@ async function signIn() {
   await startApp(data.user);
 }
 
+
 async function signUp() {
   const email = document.getElementById('authEmail').value.trim();
   const password = document.getElementById('authPassword').value;
@@ -829,7 +830,10 @@ async function signUp() {
 
   const { data, error } = await supabaseClient.auth.signUp({
     email,
-    password
+    password,
+    options: {
+      emailRedirectTo: 'https://radicaldad-lab.github.io/table-and-thyme/confirmed.html'
+    }
   });
 
   if (error) {
@@ -845,6 +849,7 @@ async function signUp() {
       'Account created! Check your email for a confirmation link, then sign in.';
   }
 }
+
 
 document.getElementById('loginBtn').addEventListener('click', signIn);
 document.getElementById('signupBtn').addEventListener('click', signUp);
