@@ -767,19 +767,19 @@ body.logged-in #authScreen {
 
 <div class="toast" id="toast"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabaseClient/supabaseClient-js@2"></script>
 
 <script>
 
-// SUPABASE CONNECTION
+// supabaseClient CONNECTION
 
-const SUPABASE_URL = 'https://pganwirtadrutjkszckg.supabase.co';
+const supabaseClient_URL = 'https://pganwirtadrutjkszckg.supabaseClient.co';
 
-const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_uASwS0JtCqvgm9t1zr2gJw_4ixR32yj';
+const supabaseClient_PUBLISHABLE_KEY = 'sb_publishable_uASwS0JtCqvgm9t1zr2gJw_4ixR32yj';
 
-const supabase = window.supabase.createClient(
-  SUPABASE_URL,
-  SUPABASE_PUBLISHABLE_KEY
+const supabaseClient = window.supabaseClient.createClient(
+  supabaseClient_URL,
+  supabaseClient_PUBLISHABLE_KEY
 );
 
 
@@ -798,7 +798,7 @@ async function signIn() {
     return;
   }
 
-  const { data, error } = await supabase.auth.signInWithPassword({
+  const { data, error } = await supabaseClient.auth.signInWithPassword({
     email,
     password
   });
@@ -828,7 +828,7 @@ async function signUp() {
     return;
   }
 
-  const { data, error } = await supabase.auth.signUp({
+  const { data, error } = await supabaseClient.auth.signUp({
     email,
     password
   });
@@ -850,7 +850,7 @@ async function signUp() {
 document.getElementById('loginBtn').addEventListener('click', signIn);
 document.getElementById('signupBtn').addEventListener('click', signUp);
 document.getElementById('logoutBtn').addEventListener('click', async () => {
-  const { error } = await supabase.auth.signOut();
+  const { error } = await supabaseClient.auth.signOut();
 
   if (error) {
     toast('Could not sign out: ' + error.message);
@@ -899,7 +899,7 @@ function save() {
   // Refresh the screen
   renderAll();
 
-  // Save a snapshot to Supabase
+  // Save a snapshot to supabaseClient
   if (!currentUser) return;
 
   const userId = currentUser.id;
@@ -907,7 +907,7 @@ function save() {
 
   cloudSaveQueue = cloudSaveQueue
     .then(async () => {
-      const { error } = await supabase
+      const { error } = await supabaseClient
         .from('table_thyme_data')
         .upsert({
           user_id: userId,
@@ -1302,7 +1302,7 @@ async function startApp(user) {
   try {
     currentUser = user;
 
-    const { data: row, error } = await supabase
+    const { data: row, error } = await supabaseClient
       .from('table_thyme_data')
       .select('data')
       .eq('user_id', user.id)
@@ -1318,7 +1318,7 @@ async function startApp(user) {
 
       localStorage.setItem('tableThyme', JSON.stringify(db));
     } else {
-      const { error: saveError } = await supabase
+      const { error: saveError } = await supabaseClient
         .from('table_thyme_data')
         .upsert({
           user_id: user.id,
@@ -1972,7 +1972,7 @@ $('#importFile').onchange=async e=>{
 
 
 async function checkLogin() {
-  const { data, error } = await supabase.auth.getSession();
+  const { data, error } = await supabaseClient.auth.getSession();
 
   if (error) {
     document.getElementById('authMessage').textContent = error.message;
